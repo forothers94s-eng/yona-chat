@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.16.1/mqtt.min.js; style-src 'unsafe-inline'; connect-src wss://broker.emqx.io:8084; img-src data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Yona's Chat V6</title>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.16.1/mqtt.min.js" integrity="sha384-ilRYg/zm2XqUafLvBoGVk40UfNRnvUkYMy+e/JPo4YgsFR6X9Q3jYEkqFQXquX4r" crossorigin="anonymous"></script>
+<style>
+:root{--bg:#fdfcf8;--chat:#eaeaea;--primary:#927b69;--self:#d4a373;--text:#5a544f;--muted:#756e68;--border:#e1dcd6;--green:#459461;--warn:#a56730;--red:#a84e4e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;font-family:ui-rounded,"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;color:var(--text);background:var(--chat);height:100vh;height:100dvh;overflow:hidden}
+button,input,textarea{font:inherit}
+button{cursor:pointer;color:inherit}
+button:disabled{opacity:.48;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #927b69;outline-offset:2px}
+#login-screen{position:fixed;inset:0;overflow:auto;display:grid;place-items:center;background:var(--bg);padding:24px max(20px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+.login-card{width:100%;max-width:410px;background:#fff;border:1px solid #ede8e0;border-radius:26px;padding:28px;box-shadow:0 12px 45px #90765c12}
+.brand{font-size:25px;letter-spacing:-.7px;color:var(--primary);margin:0 0 5px;font-weight:750}
+.kicker{font-size:13px;color:var(--muted);margin:0 0 24px}
+.field{display:grid;gap:7px;margin:15px 0}
+.field label{font-size:13px;font-weight:700}
+.field input{width:100%;min-width:0;padding:12px 14px;border:1px solid var(--border);border-radius:13px;background:#f9f8f5;font-size:16px;color:var(--text)}
+.pw-row{display:flex;gap:6px;align-items:center}
+.pw-row input{flex:1}
+.small{font-size:12px;color:var(--muted);line-height:1.6;margin:0}
+.btn-small,.text-btn{background:#fff;border:1px solid var(--border);border-radius:12px;padding:7px 10px;font-size:12px;white-space:nowrap;min-height:34px}
+.btn-small:hover,.text-btn:hover{background:#f8f4ef}
+.btn-primary{border:none;background:var(--primary);color:white;font-weight:700;border-radius:17px;padding:13px 18px;min-height:45px}
+.btn-join{width:100%;margin-top:13px}
+.notice{padding:11px 12px;background:#f8f1e8;border-radius:12px;color:#76593d;margin-top:17px;font-size:12px;line-height:1.6}
+#login-error{color:var(--red);font-size:13px;line-height:1.5;margin:10px 0 0;min-height:1em}
+#chat-container{height:100%;display:flex;flex-direction:column;min-height:0;max-width:1000px;margin:auto;background:var(--chat)}
+.chat-header{background:var(--bg);padding:max(10px,env(safe-area-inset-top)) 15px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.header-info{min-width:0;flex:1}
+.room-label{color:var(--primary);font-weight:750;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-line{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-top:4px}
+.status-dot,.online-indicator{width:8px;height:8px;flex:none;background:#aaa;border-radius:50%}
+.status-dot.connected,.online-indicator{background:var(--green)}
+.status-dot.waiting{background:#cf9f5f}
+.header-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.danger{color:var(--red)}
+.online-users-bar{background:#f9f9f9;padding:9px 15px;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center;overflow:auto;font-size:12px;white-space:nowrap;min-height:39px}
+.user-tag{background:#fff;border:1px solid var(--border);border-radius:15px;padding:3px 9px;display:flex;align-items:center;gap:5px;flex:none}
+.user-tag.me{border-color:#b09b88;font-weight:700}
+#messages-area{flex:1;min-height:0;padding:18px clamp(12px,3vw,30px);overflow:auto;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain}
+.empty{white-space:pre-line;align-self:center;text-align:center;color:var(--muted);font-size:13px;line-height:1.7;margin:auto 0}
+.msg-row{display:flex;flex-direction:column;max-width:85%;min-width:0;gap:3px}
+.msg-row.self{align-self:flex-end;align-items:flex-end}
+.msg-row.other{align-self:flex-start;align-items:flex-start}
+.sender-name{font-size:12px;color:var(--muted);font-weight:700;padding:0 4px;overflow-wrap:anywhere}
+.bubble{padding:10px 15px;border-radius:18px;background:white;line-height:1.55;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 3px #00000008;max-width:100%}
+.self .bubble{background:var(--self);color:#35271a;border-bottom-right-radius:3px}
+.other .bubble{border-bottom-left-radius:3px}
+.meta{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);flex-wrap:wrap;justify-content:flex-end}
+.retry{border:0;padding:0;background:none;color:var(--red);text-decoration:underline;font-size:11px}
+.history-divider{text-align:center;color:var(--muted);font-size:12px;padding:5px}
+#typing{font-size:12px;color:var(--muted);padding:0 15px;min-height:23px;display:flex;align-items:center}
+.input-area{background:#fff;padding:10px 12px max(10px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:9px;border-top:1px solid var(--border)}
+#msg-input{flex:1;min-width:0;background:#f3f1ef;border:1px solid transparent;color:var(--text);padding:11px 15px;border-radius:22px;font-size:16px;resize:none;max-height:115px;line-height:22px}
+.btn-send{background:var(--primary);color:white;border:none;border-radius:50%;width:44px;height:44px;flex:none;font-size:20px;display:grid;place-items:center}
+#toast{position:fixed;bottom:85px;left:50%;transform:translateX(-50%);max-width:calc(100% - 30px);background:#4d4239;color:white;border-radius:12px;padding:11px 15px;z-index:200;font-size:13px;box-shadow:0 6px 20px #0002;text-align:center;pointer-events:none}
+dialog{border:1px solid var(--border);border-radius:20px;padding:22px;width:min(420px,calc(100% - 30px));max-height:85vh;color:var(--text);background:#fff;box-shadow:0 20px 60px #0002}
+dialog::backdrop{background:#3e342f55}
+dialog h2{font-size:19px;margin:0 0 10px}
+.dialog-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:20px}
+.dialog-actions button{flex:1}
+#exports{display:grid;gap:8px;margin-top:12px}
+#exports a{border:1px solid var(--border);border-radius:12px;padding:10px 12px;text-decoration:none;color:var(--primary)}
+@media(max-width:480px){.login-card{padding:22px}.chat-header{padding-left:10px;padding-right:10px;gap:6px}.room-label{font-size:15px}.btn-small{padding:6px 7px;font-size:11px}.msg-row{max-width:89%}}
+</style>
+</head>
+<body>
+<section id="login-screen">
+ <form id="login-form" class="login-card" autocomplete="off">
+  <h1 class="brand">Yona's Chat V6</h1>
+  <p class="kicker">我們的小小聊天室</p>
+  <div class="field"><label for="username">你的暱稱</label><input id="username" type="text" maxlength="12" placeholder="例如 Yona" required></div>
+  <div class="field"><label for="room">房間代碼</label><input id="room" type="text" maxlength="40" placeholder="例如 our-room" autocapitalize="off" required><p class="small">與朋友輸入完全相同的房間代碼。</p></div>
+  <div class="field"><label for="password">房間加密密碼</label><div class="pw-row"><input id="password" type="password" minlength="16" maxlength="128" placeholder="至少 16 個字元" autocomplete="new-password" required><button type="button" class="text-btn" id="toggle-password" aria-label="顯示密碼">顯示</button></div>
+  <button type="button" class="text-btn" id="generate-password">產生隨機強密碼</button><p class="small">建議使用產生的隨機強密碼，記好後透過可信的方式交給朋友。密碼不會寫入網址或儲存在網頁中。</p></div>
+  <button type="submit" class="btn-primary btn-join" id="join">進入聊天室</button>
+  <p id="login-error" role="alert"></p>
+  <div class="notice">使用共同密碼加密聊天及本機 V6 紀錄。仍使用公開 MQTT 測試服務，無獨立帳號驗證，請勿傳送機密或敏感資料。</div>
+ </form>
+</section>
+<section id="chat-container" hidden>
+ <header class="chat-header">
+  <div class="header-info"><div id="room-title" class="room-label">聊天室</div><div class="status-line"><span id="status-dot" class="status-dot"></span><span id="connection" role="status">連線中</span></div></div>
+  <div class="header-actions"><button class="btn-small" id="save-image">存圖</button><button class="btn-small" id="settings">紀錄</button><button class="btn-small danger" id="logout">離開</button></div>
+ </header>
+ <div class="online-users-bar" id="onlineUsersBar" aria-label="線上名單"></div>
+ <main id="messages-area" aria-label="聊天訊息"></main>
+ <div id="typing" aria-live="polite"></div>
+ <form class="input-area" id="send-form">
+  <textarea id="msg-input" rows="1" maxlength="2000" placeholder="輸入訊息…" aria-label="輸入訊息" autocomplete="off"></textarea>
+  <button id="send" class="btn-send" type="submit" aria-label="傳送">➤</button>
+ </form>
+</section>
+<dialog id="history-dialog">
+ <h2>聊天紀錄</h2>
+ <p class="small">V6 每個房間與暱稱各自加密保存最新 200 則訊息於目前瀏覽器，不會同步到其他裝置。清除只影響本機。</p>
+ <div class="dialog-actions"><button class="btn-small" id="export-text">下載文字紀錄</button><button class="btn-small" id="import-v5">匯入 V5 紀錄</button><button class="btn-small danger" id="clear-history">清除 V6 紀錄</button><button class="btn-small" id="history-close">關閉</button></div>
+</dialog>
+<dialog id="export-dialog"><h2>儲存聊天圖片</h2><p class="small">圖片依照完整本機對話分頁產生，可逐張下載。圖片及文字匯出不加密，請妥善保管。</p><div id="exports"></div><div class="dialog-actions"><button class="btn-small" id="export-close">關閉</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+"use strict";
+(() => {
+const $=id=>document.getElementById(id);
+const enc=new TextEncoder(), dec=new TextDecoder("utf-8",{fatal:true});
+const HOST="wss://broker.emqx.io:8084/mqtt", LEGACY="yona_chat_history_v5", TITLE="Yona's Chat V6";
+const LIMIT=200, MAX_CONTENT=2000, PRESENCE_TTL=35000;
+const state={active:false,joining:false,session:null,client:null,ready:false,history:[],people:new Map(),seen:new Map(),pending:new Map(),heartbeat:null,prune:null,typingTimer:null,typingSent:0,toastTimer:null,storageQueue:Promise.resolve(),recvQueue:Promise.resolve(),leave:false,urls:[]};
+const input=$("msg-input"), area=$("messages-area");
+function b64(bytes){return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function unb64(str){if(typeof str!=="string"||!/^[A-Za-z0-9_-]+$/.test(str))throw Error("Invalid encoding");return Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))}
+function random(n=18){return b64(crypto.getRandomValues(new Uint8Array(n)))}
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
+function toast(text){const n=$("toast");n.textContent=text;n.hidden=false;clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>n.hidden=true,3800)}
+function status(text,kind=""){ $("connection").textContent=text;$("status-dot").className="status-dot"+(kind?" "+kind:"");$("send").disabled=!state.ready||state.leave;input.placeholder=state.ready?"輸入訊息…":"尚未連線，可先輸入草稿"; }
+function isString(v,min,max){return typeof v==="string"&&v.length>=min&&v.length<=max}
+function validId(x){return typeof x==="string"&&/^[A-Za-z0-9_-]{16,64}$/.test(x)}
+function validTime(x){return Number.isSafeInteger(x)&&x>0&&x<8640000000000000}
+function validMessage(m){return m&&validId(m.id)&&validId(m.sid)&&isString(m.sender,1,12)&&isString(m.content,1,MAX_CONTENT)&&validTime(m.time)}
+function storedMessage(m){return validMessage(m)&&["received","sent","failed","pending","legacy"].includes(m.status)&&typeof m.self==="boolean"}
+function displayTime(t){return new Date(t).toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false})}
+function purgeMap(map,max){while(map.size>max)map.delete(map.keys().next().value)}
+async function digest(text){return crypto.subtle.digest("SHA-256",enc.encode(text))}
+async function derive(room,password,name){
+ const seed=await crypto.subtle.importKey("raw",enc.encode(password),"PBKDF2",false,["deriveBits"]);
+ const salt=await digest("YonaChat/V6/room/"+room);
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:600000},seed,256);
+ const root=await crypto.subtle.importKey("raw",bits,"HKDF",false,["deriveBits","deriveKey"]);
+ new Uint8Array(bits).fill(0);
+ const params=info=>({name:"HKDF",hash:"SHA-256",salt,info:enc.encode(info)});
+ const key=await crypto.subtle.deriveKey(params("message"),root,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+ const localKey=await crypto.subtle.deriveKey(params("history/"+name),root,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+ const channel=b64(await crypto.subtle.deriveBits(params("topic"),root,256));
+ const storageId=b64(await crypto.subtle.deriveBits(params("storage/"+name),root,256));
+ return {name,room,key,localKey,topic:"yona/chat/v6/"+channel,storageKey:"yona_chat_history_v6_"+storageId,sid:random(),lastTime:0};
+}
+async function seal(key,obj,aad){
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const c=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(aad),tagLength:128},key,enc.encode(JSON.stringify(obj)));
+ // Chunk to avoid argument size limits when saving long local histories.
+ const bytes=new Uint8Array(c);let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ return JSON.stringify({v:6,iv:b64(iv),c:btoa(raw).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")});
+}
+async function openBox(key,raw,aad,max=24000){
+ if(typeof raw!=="string"||raw.length>max)throw Error("Invalid packet");
+ const box=JSON.parse(raw);if(box.v!==6)throw Error("Bad version");
+ const iv=unb64(box.iv);if(iv.length!==12)throw Error("Bad IV");
+ const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv,additionalData:enc.encode(aad),tagLength:128},key,unb64(box.c));
+ return JSON.parse(dec.decode(plain));
+}
+function alive(s){return state.active&&state.session===s}
+function reserveSession(s){
+ if(!navigator.locks?.request)return Promise.resolve(true);
+ return new Promise(resolve=>{
+  navigator.locks.request(s.storageKey+"/active",{ifAvailable:true},lock=>{
+   if(!lock){resolve(false);return}
+   return new Promise(release=>{s.releaseSession=release;resolve(true)});
+  }).catch(()=>resolve(false));
+ });
+}
+function queueStorage(s,fn){
+ const run=state.storageQueue.catch(()=>{}).then(async()=>{
+  if(!alive(s))return;
+  if(navigator.locks?.request)return navigator.locks.request(s.storageKey,async()=>{if(alive(s))return fn()});
+  return fn();
+ });
+ state.storageQueue=run.catch(()=>{});return run;
+}
+function warnStorage(e){toast("本機紀錄儲存失敗，請先匯出備份。");console.warn("History storage unavailable",e?.name)}
+async function readLocal(s){
+ const raw=localStorage.getItem(s.storageKey);
+ if(!raw)return [];
+ const list=await openBox(s.localKey,raw,s.storageKey,6500000);
+ if(!Array.isArray(list)||!list.every(storedMessage))throw Error("Bad history");
+ return list.slice(-LIMIT);
+}
+function persist(){
+ const s=state.session;if(!alive(s))return Promise.resolve();
+ const snapshot=state.history.map(m=>({...m}));
+ return queueStorage(s,async()=>{
+  const contents=await seal(s.localKey,snapshot,s.storageKey);
+  if(alive(s))localStorage.setItem(s.storageKey,contents);
+ }).catch(warnStorage);
+}
+function scrollBottom(){area.scrollTop=area.scrollHeight}
+function renderHistory(scroll=true){
+ const wasNear=area.scrollHeight-area.scrollTop-area.clientHeight<100;
+ area.replaceChildren();
+ if(!state.history.length){area.append(el("div","empty","還沒有訊息。\n和朋友確認房間代碼及密碼後，開始聊天吧！"));return}
+ for(const m of state.history){
+  const row=el("article","msg-row "+(m.self?"self":"other"));row.dataset.id=m.id;
+  row.append(el("div","sender-name",m.sender),el("div","bubble",m.content));
+  const meta=el("div","meta");meta.append(el("span","",displayTime(m.time)));
+  if(m.status==="legacy")meta.append(el("span","","V5 匯入"));
+  else if(m.self){
+   const labels={sent:"✓ 伺服器已接收",pending:"傳送中…",failed:"未確認傳送",received:"已收到"};
+   meta.append(el("span","",labels[m.status]||""));
+   if(m.status==="failed"){const b=el("button","retry","重試");b.type="button";b.disabled=!state.ready;b.addEventListener("click",()=>transmit(m));meta.append(b)}
+  }
+  row.append(meta);area.append(row);
+ }
+ if(scroll||wasNear)scrollBottom();
+}
+function appendMsg(m){
+ if(state.history.some(x=>x.id===m.id))return false;
+ state.history.push(m);if(state.history.length>LIMIT)state.history=state.history.slice(-LIMIT);
+ renderHistory(m.self);persist();return true;
+}
+function renderPeople(){
+ const bar=$("onlineUsersBar");bar.replaceChildren(el("strong","","線上"));
+ if(!state.ready){bar.append(el("span","","等待連線"));$("typing").textContent="";return}
+ const self=el("span","user-tag me");self.append(el("i","online-indicator"),el("span","",state.session.name+"（我）"));bar.append(self);
+ const names=[];
+ for(const [sid,p] of state.people){if(sid===state.session.sid)continue;
+  const tag=el("span","user-tag");tag.append(el("i","online-indicator"),el("span","",p.name));bar.append(tag);
+  if(p.typingUntil>Date.now())names.push(p.name);
+ }
+ $("typing").textContent=names.length?names.slice(0,4).join("、")+" 正在輸入…":"";
+}
+function prune(){
+ const now=Date.now();for(const [id,p] of state.people)if(now-p.last>PRESENCE_TTL)state.people.delete(id);
+ for(const [id,t] of state.seen)if(now-t>180000)state.seen.delete(id);
+ renderPeople();
+}
+async function publish(s,event,qos=0,timeout=10000){
+ const client=state.client;if(!alive(s)||!state.ready||!client?.connected)throw Error("Offline");
+ // Fresh authenticated event timestamp and nonce; message ID remains stable for retries.
+ const envelope={...event,version:6,sid:s.sid,name:s.name,at:Math.max(Date.now(),s.lastTime+1),nonce:random()};
+ s.lastTime=envelope.at;
+ const raw=await seal(s.key,envelope,s.topic);
+ if(!alive(s)||client!==state.client||!state.ready||!client.connected)throw Error("Offline");
+ return new Promise((resolve,reject)=>{
+  let done=false;
+  const finish=err=>{if(done)return;done=true;clearTimeout(timer);err?reject(err):resolve()};
+  const timer=setTimeout(()=>finish(Error("No acknowledgement")),timeout);
+  try{client.publish(s.topic,raw,{qos,retain:false},finish)}catch(e){finish(e)}
+ });
+}
+function heartbeat(){
+ const s=state.session;if(alive(s)&&state.ready)publish(s,{kind:"presence",typing:!!input.value.trim()&&Date.now()-state.typingSent<4500}).catch(()=>{});
+}
+function stopTimers(){clearInterval(state.heartbeat);clearInterval(state.prune);clearTimeout(state.typingTimer);state.heartbeat=state.prune=state.typingTimer=null}
+function disconnected(s,message="連線中斷 · 自動重連"){
+ if(!alive(s))return;state.ready=false;stopTimers();state.people.clear();status(message,"waiting");renderPeople();renderHistory(false);
+}
+function connect(s){
+ status("連線中","waiting");
+ try{
+  const client=window.mqtt.connect(HOST,{clientId:"y6_"+random(15),protocolVersion:4,clean:true,reconnectPeriod:3000,connectTimeout:15000,keepalive:30,timerVariant:"native",queueQoSZero:false,resubscribe:false});
+  state.client=client;
+  client.on("connect",()=>{
+   if(!alive(s)||state.client!==client)return;
+   state.ready=false;stopTimers();status("正在加入加密房間","waiting");
+   client.subscribe(s.topic,{qos:1},(err,granted)=>{
+    if(!alive(s)||client!==state.client||!client.connected)return;
+    if(err||!granted?.length||granted.some(g=>g.qos===128)){
+     disconnected(s,"訂閱失敗，請離開後重試");return
+    }
+    state.ready=true;status("已連線","connected");renderPeople();renderHistory(false);
+    heartbeat();state.heartbeat=setInterval(heartbeat,10000);state.prune=setInterval(prune,3000);
+   });
+  });
+  client.on("reconnect",()=>disconnected(s,"重新連線中"));
+  client.on("offline",()=>disconnected(s));
+  client.on("close",()=>disconnected(s));
+  client.on("error",()=>{if(!client.connected)disconnected(s,"連線失敗 · 自動重試")});
+  client.on("message",(topic,packet,mqttPacket)=>{
+   if(!alive(s)||topic!==s.topic||mqttPacket?.retain||packet.length>24000)return;
+   const raw=packet.toString();
+   state.recvQueue=state.recvQueue.catch(()=>{}).then(()=>receive(s,raw)).catch(()=>{});
+  });
+ }catch(e){disconnected(s,"無法啟動連線，請離開後重試")}
+}
+async function receive(s,raw){
+ if(!alive(s))return;
+ const p=await openBox(s.key,raw,s.topic);
+ if(!alive(s)||!state.ready||p.version!==6||!validId(p.sid)||p.sid===s.sid||!validId(p.nonce)||!isString(p.name,1,12)||!validTime(p.at)||Math.abs(Date.now()-p.at)>120000)return;
+ if(state.seen.has(p.nonce))return;
+ state.seen.set(p.nonce,Date.now());purgeMap(state.seen,4000);
+ const old=state.people.get(p.sid);
+ if(p.kind==="chat"){
+  const m=p.message;
+  if(!validMessage(m)||m.sid!==p.sid||m.sender!==p.name)return;
+  if(appendMsg({...m,self:false,status:"received"})){
+   if(!old||old.at<p.at)state.people.set(p.sid,{name:p.name,last:Date.now(),at:p.at,typingUntil:0});
+  }
+ }else if(p.kind==="presence"&&typeof p.typing==="boolean"){
+  if(!old||p.at>old.at)state.people.set(p.sid,{name:p.name,last:Date.now(),at:p.at,typingUntil:p.typing?Date.now()+5000:0});
+ }else if(p.kind==="leave"){
+  if(!old||p.at>old.at)state.people.delete(p.sid);
+ }
+ purgeMap(state.people,100);renderPeople();
+}
+async function transmit(m){
+ const s=state.session;if(!alive(s)||state.leave||!state.ready){toast("尚未連線，請稍後重試");return}
+ if(state.pending.has(m.id))return;
+ const job=random();state.pending.set(m.id,job);
+ m.status="pending";renderHistory();persist();
+ try{
+  // When retrying a message from an older session, keep the original message ID
+  // but authenticate it as the current session so receivers can deduplicate.
+  const outbound={id:m.id,sid:s.sid,sender:s.name,content:m.content,time:m.time};
+  await publish(s,{kind:"chat",message:outbound},1);
+  if(alive(s)&&state.pending.get(m.id)===job)m.status="sent";
+ }catch(e){if(alive(s)&&state.pending.get(m.id)===job)m.status="failed"}
+ finally{if(alive(s)&&state.pending.get(m.id)===job){state.pending.delete(m.id);renderHistory(false);persist()}}
+}
+$("send-form").addEventListener("submit",e=>{
+ e.preventDefault();
+ const content=input.value.trim(),s=state.session;
+ if(!content||!alive(s)||state.leave)return;
+ if(!state.ready){toast("尚未連線，草稿已保留");return}
+ if(state.pending.size>=15){toast("還有訊息傳送中，請稍候");return}
+ const m={id:random(),sid:s.sid,sender:s.name,content,time:Date.now(),self:true,status:"pending"};
+ appendMsg(m);input.value="";resizeInput();typing(false);transmit(m);input.focus();
+});
+function resizeInput(){input.style.height="auto";input.style.height=Math.min(115,input.scrollHeight+2)+"px"}
+function typing(on){
+ const s=state.session;if(!alive(s)||!state.ready)return;
+ if(on&&Date.now()-state.typingSent<1400)return;
+ state.typingSent=on?Date.now():0;
+ publish(s,{kind:"presence",typing:on}).catch(()=>{});
+}
+input.addEventListener("input",()=>{resizeInput();clearTimeout(state.typingTimer);typing(!!input.value.trim());state.typingTimer=setTimeout(()=>typing(false),3000)});
+input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$("send-form").requestSubmit()}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&state.active){heartbeat();prune()}});
+$("toggle-password").addEventListener("click",()=>{const p=$("password"),show=p.type==="password";p.type=show?"text":"password";$("toggle-password").textContent=show?"隱藏":"顯示";$("toggle-password").setAttribute("aria-label",show?"隱藏密碼":"顯示密碼")});
+$("generate-password").addEventListener("click",()=>{
+ if(!window.isSecureContext||!window.crypto?.getRandomValues){$("login-error").textContent="請透過 HTTPS 網址開啟。";return}
+ $("password").value=random(24);$("password").type="text";$("toggle-password").textContent="隱藏";$("toggle-password").setAttribute("aria-label","隱藏密碼");$("password").focus();$("password").select();$("login-error").textContent="請先將密碼安全保存，再進入聊天室。";
+});
+$("login-form").addEventListener("submit",async e=>{
+ e.preventDefault();if(state.joining||state.active)return;
+ const name=$("username").value.trim(),room=$("room").value.trim().normalize("NFC"),password=$("password").value;
+ $("login-error").textContent="";
+ if(!isString(name,1,12)||!isString(room,1,40)||!isString(password,16,128)){$("login-error").textContent="請輸入暱稱、房間代碼與至少 16 個字元的密碼。";return}
+ if(!window.isSecureContext||!window.crypto?.subtle){$("login-error").textContent="請使用支援 Web Crypto 的瀏覽器，並透過 HTTPS 開啟。";return}
+ if(!window.mqtt?.connect){$("login-error").textContent="通訊元件載入失敗，可能是公司網路阻擋，請重新整理或更換網路。";return}
+ state.joining=true;$("join").disabled=true;$("join").textContent="正在建立加密金鑰…";
+ try{
+  const s=await derive(room,password,name);let history=[];
+  if(!await reserveSession(s)){$("login-error").textContent="此瀏覽器已有相同房間與暱稱的分頁，請先離開該分頁再登入。";return}
+  try{history=await readLocal(s)}
+  catch(err){s.releaseSession?.();$("login-error").textContent="本機紀錄無法讀取。為避免覆蓋舊資料，已停止登入；請勿清除瀏覽器資料。";return}
+  state.session=s;state.active=true;state.leave=false;state.history=history.map(m=>m.status==="pending"?{...m,status:"failed"}:m);state.people.clear();state.seen.clear();state.pending.clear();state.typingSent=0;
+  $("password").value="";$("password").type="password";$("toggle-password").textContent="顯示";$("toggle-password").setAttribute("aria-label","顯示密碼");
+  $("room-title").textContent=room+" · "+name;
+  $("login-screen").hidden=true;$("chat-container").hidden=false;
+  renderHistory();renderPeople();connect(s);
+ }catch(err){$("login-error").textContent="建立加密房間時發生錯誤，請重新整理後再試。";}
+ finally{state.joining=false;$("join").disabled=false;$("join").textContent="進入聊天室"}
+});
+async function leave(){
+ if(!state.active||state.leave)return;
+ if(input.value.trim()&&!confirm("尚有未傳出的草稿，確定離開？"))return;
+ state.leave=true;$("send").disabled=true;$("logout").disabled=true;const s=state.session;
+ if(state.ready)await Promise.race([publish(s,{kind:"leave"},0).catch(()=>{}),new Promise(r=>setTimeout(r,800))]);
+ for(const m of state.history)if(m.status==="pending")m.status="failed";
+ state.pending.clear();await persist();await state.storageQueue.catch(()=>{});
+ state.active=false;state.ready=false;stopTimers();const c=state.client;state.client=null;try{c?.end(true)}catch{}
+ s.releaseSession?.();state.session=null;state.history=[];state.people.clear();state.seen.clear();state.recvQueue=Promise.resolve();
+ area.replaceChildren();$("onlineUsersBar").replaceChildren();$("typing").textContent="";input.value="";resizeInput();
+ $("history-dialog").close();$("export-dialog").close();releaseExports();$("chat-container").hidden=true;status("尚未連線");$("login-screen").hidden=false;$("login-error").textContent="";$("logout").disabled=false;state.leave=false;document.title=TITLE;
+}
+$("logout").addEventListener("click",leave);
+function releaseExports(){for(const url of state.urls)URL.revokeObjectURL(url);state.urls=[];$("exports").replaceChildren()}
+$("settings").addEventListener("click",()=>{$("history-dialog").showModal()});
+$("history-close").addEventListener("click",()=>$("history-dialog").close());
+$("clear-history").addEventListener("click",async()=>{
+ const s=state.session;if(!alive(s)||state.leave||state.pending.size){toast("請等候訊息傳送完成後再清除");return}
+ if(!confirm("確定清除目前房間與暱稱的 V6 本機紀錄？不會刪除朋友的紀錄或原本 V5 紀錄。"))return;
+ const previous=state.history;state.history=[];renderHistory();
+ try{await queueStorage(s,()=>localStorage.removeItem(s.storageKey));toast("本機紀錄已清除")}
+ catch(e){if(alive(s))state.history=[...previous,...state.history].slice(-LIMIT);renderHistory();warnStorage(e)}
+ $("history-dialog").close();
+});
+function legacyTime(m){
+ const timestamp=Number(m.id);if(validTime(timestamp)&&timestamp>946684800000&&timestamp<Date.now()+86400000)return timestamp;
+ return Date.now();
+}
+$("import-v5").addEventListener("click",async()=>{
+ const s=state.session;if(!alive(s)||state.leave)return;
+ let data;try{data=JSON.parse(localStorage.getItem(LEGACY)||"[]")}catch{toast("V5 紀錄格式無法讀取，原始資料未變更");return}
+ if(!Array.isArray(data)||!data.length){toast("此瀏覽器沒有可匯入的 V5 紀錄");return}
+ if(!confirm("V5 歷史未區分房間或暱稱。確認此處適合查看舊對話？只會匯入本機，不會傳給朋友，原 V5 紀錄保持不變。"))return;
+ let imported=[];
+ for(const m of data.slice(-LIMIT)){
+  if(!m||!isString(m.sender,1,12)||!isString(m.content,1,MAX_CONTENT)||(!["number","string"].includes(typeof m.id)))continue;
+  const id=b64(await digest("legacy/"+JSON.stringify([m.id,m.sender,m.content,m.time])));
+  imported.push({id,sid:"legacy_import_v5_0000",sender:m.sender,content:m.content,time:legacyTime(m),self:m.sender===s.name,status:"legacy"});
+ }
+ if(!alive(s)||state.leave)return;
+ const ids=new Set(state.history.map(m=>m.id));imported=imported.filter(m=>{if(ids.has(m.id))return false;ids.add(m.id);return true});
+ // Keep all V6 history if capacity is reached; oldest imported rows are omitted.
+ imported=imported.slice(-Math.max(0,LIMIT-state.history.length));
+ if(state.history.length>=LIMIT)imported=[];
+ if(!imported.length){toast("無新紀錄可匯入，或 V6 紀錄已滿");return}
+ state.history=[...imported,...state.history];renderHistory();await persist();toast("已匯入 "+imported.length+" 則 V5 紀錄（僅本機）");$("history-dialog").close();
+});
+function downloadBlob(blob,name){
+ const url=URL.createObjectURL(blob);const a=el("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)
+}
+$("export-text").addEventListener("click",()=>{
+ if(!state.history.length){toast("目前沒有紀錄");return}
+ const text=state.history.map(m=>"["+displayTime(m.time)+"] "+m.sender+"\n"+m.content).join("\n\n");
+ downloadBlob(new Blob([text],{type:"text/plain;charset=utf-8"}),"yona-chat-"+Date.now()+".txt");
+});
+function wrapText(ctx,text,width){
+ const result=[];for(const paragraph of text.split("\n")){let line="";
+  for(const character of paragraph){if(line&&ctx.measureText(line+character).width>width){result.push(line);line=character}else line+=character}
+  result.push(line);
+ }return result;
+}
+function* imagePages(history,room){
+ const w=720,maxH=5000,margin=28,canvas=document.createElement("canvas");canvas.width=w;const ctx=canvas.getContext("2d");
+ const font=(size,bold=false)=>(bold?"700 ":"400 ")+size+"px system-ui, sans-serif";
+ const entries=[];for(const m of history){ctx.font=font(18);const lines=wrapText(ctx,m.content,500);const chunks=[];for(let i=0;i<lines.length;i+=100)chunks.push(lines.slice(i,i+100));for(const [i,chunk] of chunks.entries())entries.push({m,lines:chunk,continued:i>0,height:72+chunk.length*26})}
+ const pages=[];let part=[],height=100;
+ for(const item of entries){if(part.length&&height+item.height+margin>maxH){pages.push(part);part=[];height=100}part.push(item);height+=item.height}if(part.length)pages.push(part);
+ for(const [index,items] of pages.entries()){
+  const c=document.createElement("canvas");c.width=w;c.height=100+items.reduce((v,it)=>v+it.height,0)+margin;
+  const g=c.getContext("2d");g.fillStyle="#eaeaea";g.fillRect(0,0,w,c.height);g.fillStyle="#fdfcf8";g.fillRect(0,0,w,80);
+  g.fillStyle="#5a544f";g.font=font(23,true);g.fillText(TITLE,margin,34);
+  g.font=font(14);g.fillStyle="#756e68";g.fillText(room.slice(0,40)+" · "+(index+1)+"/"+pages.length,margin,58);
+  let y=100;
+  for(const {m,lines,continued,height} of items){
+   g.font=font(18);const bw=Math.min(540,Math.max(100,...lines.map(t=>g.measureText(t).width))+32);
+   const x=m.self?w-margin-bw:margin;g.font=font(14,true);g.fillStyle="#756e68";g.textAlign=m.self?"right":"left";g.fillText(m.sender+(continued?"（續）":""),m.self?w-margin:x,y+15);g.textAlign="left";
+   const bh=lines.length*26+18;g.fillStyle=m.self?"#d4a373":"#fff";g.beginPath();g.roundRect(x,y+24,bw,bh,15);g.fill();g.font=font(18);g.fillStyle="#35271a";lines.forEach((line,i)=>g.fillText(line,x+16,y+48+i*26));
+   g.font=font(12);g.fillStyle="#756e68";g.textAlign=m.self?"right":"left";g.fillText(displayTime(m.time),m.self?w-margin:x,y+24+bh+17);g.textAlign="left";y+=height;
+  }
+  yield c;
+ }
+}
+$("save-image").addEventListener("click",async()=>{
+ if(!state.history.length){toast("目前沒有紀錄");return}
+ releaseExports();$("save-image").disabled=true;const s=state.session;
+ try{
+  const pages=imagePages(state.history.slice(),s.room);let i=0;
+  for(const page of pages){
+   const blob=await new Promise(resolve=>page.toBlob(resolve,"image/png"));page.width=page.height=1;if(!blob)throw Error("Image export failed");
+   if(!alive(s)){releaseExports();return}
+   const url=URL.createObjectURL(blob);state.urls.push(url);const link=el("a","", "下載第 "+(i+1)+" 張圖片");link.href=url;link.download="yona-chat-"+Date.now()+"-"+(i+1)+".png";$("exports").append(link);i++;
+  }
+  if(alive(s))$("export-dialog").showModal();
+ }catch(e){releaseExports();toast("圖片產生失敗，可改用文字紀錄匯出。")}
+ finally{$("save-image").disabled=false}
+});
+$("export-close").addEventListener("click",()=>$("export-dialog").close());
+$("export-dialog").addEventListener("close",()=>setTimeout(()=>{if(!$("export-dialog").open)releaseExports()},1000));
+status("尚未連線");
+})();
+</script>
+</body>
+</html>
